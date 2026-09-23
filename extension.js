@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
 const BACKLIGHT_DEVICE = 'amdgpu_bl1';
@@ -53,6 +54,23 @@ function hasVisibleWindowOnMonitor(monitorIndex) {
     return false;
 }
 
+function isPointerOnMonitor(monitorIndex) {
+    let [pointerX, pointerY] = global.get_pointer();
+    let geometry = global.display.get_monitor_geometry(monitorIndex);
+    return pointerX >= geometry.x &&
+        pointerX < geometry.x + geometry.width &&
+        pointerY >= geometry.y &&
+        pointerY < geometry.y + geometry.height;
+}
+
+function isOverviewVisible() {
+    return Main.overview.visible || Main.overview.visibleTarget === true;
+}
+
+function isWindowSwitcherVisible() {
+    return Main.wm._switcherPopup?.visible === true;
+}
+
 class InternalDim {
     constructor() {
         this._signalIds = [];
@@ -100,8 +118,11 @@ class InternalDim {
             return;
         let docked = this._isDocked();
         let occupied = hasVisibleWindowOnMonitor(monitorIndex);
-        log(`Internal Display Auto-Dim: monitors=${global.display.get_n_monitors()} monitor=${monitorIndex} docked=${docked} occupied=${occupied}`);
-        let shouldDim = docked && !occupied;
+        let pointerOnInternal = isPointerOnMonitor(monitorIndex);
+        let overviewVisible = isOverviewVisible();
+        let switcherVisible = isWindowSwitcherVisible();
+        let shouldDim = docked && !occupied && !pointerOnInternal &&
+            !overviewVisible && !switcherVisible;
         if (shouldDim && !this._dimmed)
             this._queue(() => this._dim());
         else if (!shouldDim && this._dimmed)
