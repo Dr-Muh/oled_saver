@@ -1,10 +1,11 @@
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
 const BACKLIGHT_DEVICE = 'amdgpu_bl1';
-const CHECK_INTERVAL_MS = 1500;
 
 let extension = null;
 
@@ -74,7 +75,7 @@ function isWindowSwitcherVisible() {
 class InternalDim {
     constructor() {
         this._signalIds = [];
-        this._timer = null;
+        this._checkSource = null;
         this._connector = null;
         this._device = null;
         this._originalValue = null;
@@ -85,14 +86,29 @@ class InternalDim {
     enable() {
         this._connector = 'eDP-1';
         this._device = BACKLIGHT_DEVICE;
-        this._timer = setInterval(() => this._check(), CHECK_INTERVAL_MS);
+        this._connect(global.display, 'window-created');
+        this._connect(global.display, 'grab-op-begin');
+        this._connect(global.display, 'grab-op-end');
+        this._connect(global.display, 'notify::focus-window');
+        this._connect(global.backend.get_monitor_manager(), 'monitors-changed');
+        this._connect(Main.overview, 'showing');
+        this._connect(Main.overview, 'hidden');
+        this._connect(global.stage, 'motion-event');
+        this._connect(global.stage, 'captured-event', (_actor, event) => {
+            let type = event.type();
+            if (type === Clutter.EventType.MOTION ||
+                type === Clutter.EventType.KEY_PRESS ||
+                type === Clutter.EventType.KEY_RELEASE)
+                this._requestCheck();
+            return Clutter.EVENT_PROPAGATE;
+        });
         this._check();
     }
 
     disable() {
-        if (this._timer !== null)
-            clearInterval(this._timer);
-        this._timer = null;
+        if (this._checkSource !== null)
+            GLib.Source.remove(this._checkSource);
+        this._checkSource = null;
 
         for (let [object, id] of this._signalIds)
             object.disconnect(id);
@@ -103,7 +119,17 @@ class InternalDim {
     }
 
     _connect(object, signal) {
-        this._signalIds.push([object, object.connect(signal, () => this._check())]);
+        this._signalIds.push([object, object.connect(signal, () => this._requestCheck())]);
+    }
+
+    _requestCheck() {
+        if (this._checkSource !== null)
+            return;
+        this._checkSource = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._checkSource = null;
+            this._check();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _isDocked() {
