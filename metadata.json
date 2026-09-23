@@ -1,0 +1,7 @@
+{
+  "uuid": "internal-dim@you",
+  "name": "Internal Display Auto-Dim",
+  "description": "Turns off the built-in OLED panel when an external display is connected and no window is open on the panel.",
+  "version": 1,
+  "shell-version": ["50"]
+}
