@@ -3,9 +3,11 @@ import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as SwitcherPopup from 'resource:///org/gnome/shell/ui/switcherPopup.js';
 
 const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
 const BACKLIGHT_DEVICE = 'amdgpu_bl1';
+const DIM_DELAY_MS = 1500;
 
 let extension = null;
 
@@ -39,17 +41,17 @@ function runBrightnessctl(args) {
 function getBuiltinMonitorIndex(connector) {
     let monitorManager = global.backend.get_monitor_manager();
     let index = monitorManager.get_monitor_for_connector(connector);
-    if (typeof index === 'number' && index >= 0)
-        return index;
-    return global.display.get_n_monitors() - 1;
+    return typeof index === 'number' ? index : -1;
 }
 
 function hasVisibleWindowOnMonitor(monitorIndex) {
+    let workspace = global.workspace_manager.get_active_workspace();
     for (let actor of global.get_window_actors()) {
         let window = actor.meta_window;
         if (window.get_window_type() === Meta.WindowType.NORMAL &&
             !window.minimized && !window.skip_taskbar &&
-            window.get_monitor() === monitorIndex)
+            window.get_monitor() === monitorIndex &&
+            window.located_on_workspace(workspace))
             return true;
     }
     return false;
@@ -69,17 +71,20 @@ function isOverviewVisible() {
 }
 
 function isWindowSwitcherVisible() {
-    return Main.wm._switcherPopup?.visible === true;
+    return Main.uiGroup.get_children().some(actor =>
+        actor instanceof SwitcherPopup.SwitcherPopup && actor.visible);
 }
 
 class InternalDim {
     constructor() {
         this._signalIds = [];
         this._checkSource = null;
+        this._dimSource = null;
         this._connector = null;
         this._device = null;
         this._originalValue = null;
         this._dimmed = false;
+        this._wantDimmed = false;
         this._operation = Promise.resolve();
     }
 
@@ -87,13 +92,15 @@ class InternalDim {
         this._connector = 'eDP-1';
         this._device = BACKLIGHT_DEVICE;
         this._connect(global.display, 'window-created');
+        this._connect(global.display, 'window-entered-monitor');
+        this._connect(global.display, 'window-left-monitor');
         this._connect(global.display, 'grab-op-begin');
         this._connect(global.display, 'grab-op-end');
         this._connect(global.display, 'notify::focus-window');
+        this._connect(global.workspace_manager, 'active-workspace-changed');
         this._connect(global.backend.get_monitor_manager(), 'monitors-changed');
         this._connect(Main.overview, 'showing');
         this._connect(Main.overview, 'hidden');
-        this._connect(global.stage, 'motion-event');
         this._connect(global.stage, 'captured-event', (_actor, event) => {
             let type = event.type();
             if (type === Clutter.EventType.MOTION ||
@@ -109,17 +116,20 @@ class InternalDim {
         if (this._checkSource !== null)
             GLib.Source.remove(this._checkSource);
         this._checkSource = null;
+        this._cancelPendingDim();
 
         for (let [object, id] of this._signalIds)
             object.disconnect(id);
         this._signalIds = [];
 
-        if (this._dimmed)
-            this._queue(() => this._restore());
+        // Always queue: a _dim() may still be in flight, and _restore()
+        // is a no-op when nothing was dimmed.
+        this._wantDimmed = false;
+        this._queue(() => this._restore());
     }
 
-    _connect(object, signal) {
-        this._signalIds.push([object, object.connect(signal, () => this._requestCheck())]);
+    _connect(object, signal, callback = () => this._requestCheck()) {
+        this._signalIds.push([object, object.connect(signal, callback)]);
     }
 
     _requestCheck() {
@@ -139,20 +149,38 @@ class InternalDim {
     _check() {
         if (this._connector === null)
             return;
+        // A missing panel (e.g. lid closed) is never dimmed, so the
+        // backlight is restored before it comes back.
         let monitorIndex = getBuiltinMonitorIndex(this._connector);
-        if (monitorIndex < 0)
+        let shouldDim = monitorIndex >= 0 && this._isDocked() &&
+            !hasVisibleWindowOnMonitor(monitorIndex) &&
+            !isPointerOnMonitor(monitorIndex) &&
+            !isOverviewVisible() && !isWindowSwitcherVisible();
+        if (!shouldDim)
+            this._cancelPendingDim();
+        if (shouldDim === this._wantDimmed)
             return;
-        let docked = this._isDocked();
-        let occupied = hasVisibleWindowOnMonitor(monitorIndex);
-        let pointerOnInternal = isPointerOnMonitor(monitorIndex);
-        let overviewVisible = isOverviewVisible();
-        let switcherVisible = isWindowSwitcherVisible();
-        let shouldDim = docked && !occupied && !pointerOnInternal &&
-            !overviewVisible && !switcherVisible;
-        if (shouldDim && !this._dimmed)
-            this._queue(() => this._dim());
-        else if (!shouldDim && this._dimmed)
+        if (shouldDim) {
+            // Delay dimming so brushing the pointer across the panel
+            // doesn't make it flicker.
+            if (this._dimSource !== null)
+                return;
+            this._dimSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DIM_DELAY_MS, () => {
+                this._dimSource = null;
+                this._wantDimmed = true;
+                this._queue(() => this._dim());
+                return GLib.SOURCE_REMOVE;
+            });
+        } else {
+            this._wantDimmed = false;
             this._queue(() => this._restore());
+        }
+    }
+
+    _cancelPendingDim() {
+        if (this._dimSource !== null)
+            GLib.Source.remove(this._dimSource);
+        this._dimSource = null;
     }
 
     _queue(operation) {
@@ -162,7 +190,7 @@ class InternalDim {
     }
 
     async _dim() {
-        if (this._dimmed || !this._isDocked())
+        if (this._dimmed || !this._wantDimmed || !this._isDocked())
             return;
         this._originalValue = await runBrightnessctl(['-d', this._device, 'get']);
         await runBrightnessctl(['-d', this._device, 'set', '0']);
@@ -170,7 +198,7 @@ class InternalDim {
     }
 
     async _restore() {
-        if (!this._dimmed || this._originalValue === null)
+        if (!this._dimmed || this._wantDimmed || this._originalValue === null)
             return;
         let value = this._originalValue;
         this._originalValue = null;

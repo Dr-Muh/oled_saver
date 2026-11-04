@@ -18,9 +18,10 @@ Check the available devices with:
 brightnessctl -l
 ```
 
-The extension selects the first device reported by `brightnessctl -m`. If that
-is not the OLED panel on your machine, edit `_readDevice()` in `extension.js`
-to return the device name shown by `brightnessctl -l`.
+The backlight device (`amdgpu_bl1`) and panel connector (`eDP-1`) are
+hard-coded. If yours differ, change `BACKLIGHT_DEVICE` and the connector in
+`enable()` in `extension.js`, and the `KERNEL==` match in
+`99-internal-dim-backlight.rules`.
 
 ## Install
 
