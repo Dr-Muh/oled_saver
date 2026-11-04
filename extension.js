@@ -80,6 +80,7 @@ class InternalDim {
         this._signalIds = [];
         this._checkSource = null;
         this._dimSource = null;
+        this._lastPointerMonitor = null;
         this._connector = null;
         this._device = null;
         this._originalValue = null;
@@ -101,10 +102,18 @@ class InternalDim {
         this._connect(global.backend.get_monitor_manager(), 'monitors-changed');
         this._connect(Main.overview, 'showing');
         this._connect(Main.overview, 'hidden');
+        // On Wayland, motion over client windows bypasses the stage, so watch
+        // the cursor tracker and only check when the pointer changes monitor.
+        this._connect(global.backend.get_cursor_tracker(), 'position-invalidated', () => {
+            let monitor = global.display.get_current_monitor();
+            if (monitor !== this._lastPointerMonitor) {
+                this._lastPointerMonitor = monitor;
+                this._requestCheck();
+            }
+        });
         this._connect(global.stage, 'captured-event', (_actor, event) => {
             let type = event.type();
-            if (type === Clutter.EventType.MOTION ||
-                type === Clutter.EventType.KEY_PRESS ||
+            if (type === Clutter.EventType.KEY_PRESS ||
                 type === Clutter.EventType.KEY_RELEASE)
                 this._requestCheck();
             return Clutter.EVENT_PROPAGATE;
