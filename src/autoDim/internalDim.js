@@ -19,22 +19,59 @@ function checkDeviceName(device) {
         throw new Error(`Invalid backlight device name: '${device}'`);
 }
 
-function readBacklight(device, attribute = 'brightness') {
-    checkDeviceName(device);
-    let file = Gio.File.new_for_path(`${BACKLIGHT_SYSFS}/${device}/${attribute}`);
+function readText(path, cancellable = null) {
+    let file = Gio.File.new_for_path(path);
     return new Promise((resolve, reject) => {
-        file.load_contents_async(null, (_file, result) => {
+        file.load_contents_async(cancellable, (_file, result) => {
             try {
                 let [, contents] = file.load_contents_finish(result);
-                let value = Number.parseInt(new TextDecoder().decode(contents).trim(), 10);
-                if (Number.isNaN(value))
-                    throw new Error(`Unreadable ${attribute} for ${device}`);
-                resolve(value);
+                resolve(new TextDecoder().decode(contents).trim());
             } catch (error) {
                 reject(error);
             }
         });
     });
+}
+
+function listDirectory(path, cancellable) {
+    let dir = Gio.File.new_for_path(path);
+    return new Promise((resolve, reject) => {
+        dir.enumerate_children_async('standard::name', Gio.FileQueryInfoFlags.NONE,
+            GLib.PRIORITY_DEFAULT, cancellable, (_dir, result) => {
+                let enumerator;
+                try {
+                    enumerator = dir.enumerate_children_finish(result);
+                } catch (error) {
+                    reject(error);
+                    return;
+                }
+                let names = [];
+                let next = () => enumerator.next_files_async(16, GLib.PRIORITY_DEFAULT,
+                    cancellable, (_enumerator, nextResult) => {
+                        try {
+                            let infos = enumerator.next_files_finish(nextResult);
+                            if (infos.length === 0) {
+                                resolve(names);
+                                return;
+                            }
+                            names.push(...infos.map(info => info.get_name()));
+                            next();
+                        } catch (error) {
+                            reject(error);
+                        }
+                    });
+                next();
+            });
+    });
+}
+
+async function readBacklight(device, attribute = 'brightness') {
+    checkDeviceName(device);
+    let text = await readText(`${BACKLIGHT_SYSFS}/${device}/${attribute}`);
+    let value = Number.parseInt(text, 10);
+    if (Number.isNaN(value))
+        throw new Error(`Unreadable ${attribute} for ${device}`);
+    return value;
 }
 
 function writeBacklight(device, value) {
@@ -64,27 +101,19 @@ function writeBacklight(device, value) {
 // the most reliable, raw driver interfaces the last resort.
 const BACKLIGHT_TYPE_ORDER = ['firmware', 'platform', 'raw'];
 
-function detectBacklightDevice() {
+async function detectBacklightDevice(cancellable) {
     let devices = [];
-    try {
-        let enumerator = Gio.File.new_for_path(BACKLIGHT_SYSFS).enumerate_children(
-            'standard::name', Gio.FileQueryInfoFlags.NONE, null);
-        let info;
-        while ((info = enumerator.next_file(null)) !== null) {
-            let name = info.get_name();
-            let type = '';
-            try {
-                let [, contents] = Gio.File.new_for_path(`${BACKLIGHT_SYSFS}/${name}/type`)
-                    .load_contents(null);
-                type = new TextDecoder().decode(contents).trim();
-            } catch {
-                // No type: rank it last.
-            }
-            let rank = BACKLIGHT_TYPE_ORDER.indexOf(type);
-            devices.push({name, rank: rank < 0 ? BACKLIGHT_TYPE_ORDER.length : rank});
+    for (let name of await listDirectory(BACKLIGHT_SYSFS, cancellable)) {
+        let type = '';
+        try {
+            type = await readText(`${BACKLIGHT_SYSFS}/${name}/type`, cancellable);
+        } catch (error) {
+            if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                throw error;
+            // No type: rank it last.
         }
-    } catch (error) {
-        logError(error, 'OLED Saver: no backlight found');
+        let rank = BACKLIGHT_TYPE_ORDER.indexOf(type);
+        devices.push({name, rank: rank < 0 ? BACKLIGHT_TYPE_ORDER.length : rank});
     }
     devices.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
     return devices[0]?.name ?? null;
@@ -158,6 +187,7 @@ export class InternalDim extends EventEmitter {
         this._shared = shared;
         this._shared.backlightQueue ??= Promise.resolve();
         this._sessionEndWait = null;
+        this._cancellable = null;
         this._dimDelay = 0;
         this._signalIds = [];
         this._checkSource = null;
@@ -176,18 +206,18 @@ export class InternalDim extends EventEmitter {
     enable() {
         // Empty settings mean "detect automatically".
         this._connectorSetting = this._settings.get_string('panel-connector');
-        this._device = this._settings.get_string('backlight-device') || detectBacklightDevice();
         this._dimDelay = this._settings.get_int('dim-delay');
-
-        // GNOME Shell exits on reboot and logout without disabling
-        // extensions, so the panel can still be off from the last session.
-        // systemd then saved 0 and raised it to a dim minimum at boot: put
-        // back the brightness saved before turning the panel off instead.
-        let saved = this._settings.get_int('saved-brightness');
-        if (saved >= 0 && this._device !== null) {
-            this._originalValue = saved;
-            this._dimmed = true;
-            this._queue(() => this._restore());
+        this._cancellable = new Gio.Cancellable();
+        let device = this._settings.get_string('backlight-device');
+        if (device) {
+            this._setDevice(device);
+        } else {
+            detectBacklightDevice(this._cancellable)
+                .then(detected => this._setDevice(detected))
+                .catch(error => {
+                    if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        logError(error, 'OLED Saver: detecting the backlight');
+                });
         }
 
         this._hookSessionEnd();
@@ -221,6 +251,8 @@ export class InternalDim extends EventEmitter {
     }
 
     disable() {
+        this._cancellable?.cancel();
+        this._cancellable = null;
         if (this._checkSource !== null)
             GLib.Source.remove(this._checkSource);
         this._checkSource = null;
@@ -239,6 +271,29 @@ export class InternalDim extends EventEmitter {
         // is a no-op when nothing was dimmed.
         this._setWantDimmed(false);
         this._queue(() => this._restore());
+    }
+
+    // Nothing dims until the backlight device is known.
+    _setDevice(device) {
+        if (this._cancellable === null) // disabled meanwhile
+            return;
+        if (device === null) {
+            log('OLED Saver: no backlight device found, auto-dim stays off');
+            return;
+        }
+        this._device = device;
+
+        // GNOME Shell exits on reboot and logout without disabling
+        // extensions, so the panel can still be off from the last session.
+        // systemd then saved 0 and raised it to a dim minimum at boot: put
+        // back the brightness saved before turning the panel off instead.
+        let saved = this._settings.get_int('saved-brightness');
+        if (saved >= 0) {
+            this._originalValue = saved;
+            this._dimmed = true;
+            this._queue(() => this._restore());
+        }
+        this._requestCheck();
     }
 
     // Connector of the built-in panel, e.g. 'eDP-1', or null when there is
