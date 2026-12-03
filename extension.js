@@ -7,7 +7,7 @@ import {PanelBlackout} from './src/panelBlackout/panelBlackout.js';
 const FEATURES = [
     InternalDim,   // Turn off the built-in OLED panel when docked and idle
     PanelAutohide, // Hide Top Bar behaviour for Multi Monitor Bar's panels
-    PanelBlackout, // Make the panels on a dark monitor invisible
+    PanelBlackout, // Make the panels and dock on a dark monitor invisible
 ];
 
 export default class Extension {
@@ -36,7 +36,7 @@ export default class Extension {
         let dim = this._features.find(feature => feature instanceof InternalDim);
         let blackout = this._features.find(feature => feature instanceof PanelBlackout);
 
-        // While the OLED panel is dimmed, its top bar goes invisible too.
+        // While the OLED panel is dimmed, its top bar and dock go invisible too.
         if (dim && blackout) {
             let sync = () => blackout.setDarkConnector(dim.isDimmed ? dim.connector : null);
             dim.connectObject('dimmed-changed', sync, this);

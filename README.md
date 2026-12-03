@@ -6,8 +6,8 @@ the extension sets the kernel backlight value to zero with `brightnessctl`.
 It restores the exact previous raw value when a window returns, the dock is
 removed, or the extension is disabled.
 
-While the built-in panel is dimmed, its top bar is made invisible too, so it
-doesn't keep lighting the same pixels. This works whether the built-in panel
+While the built-in panel is dimmed, its top bar and dock (Ubuntu Dock or Dash
+to Dock) are made invisible too, so they don't keep lighting the same pixels. This works whether the built-in panel
 is the primary monitor (the main top bar) or not (a Multi Monitor Bar panel),
 and doesn't need either of the extensions below.
 
@@ -22,7 +22,7 @@ src/autoDim/internalDim.js        dims the built-in OLED panel when docked
 src/panelAutohide/panelAutohide.js   finds Multi Monitor Bar panels, decides
 src/panelAutohide/autohidePanel.js   slides one panel in and out
 src/panelAutohide/overlap.js         Hide Top Bar's window overlap rules
-src/panelBlackout/panelBlackout.js   hides the top bar on the dimmed OLED panel
+src/panelBlackout/panelBlackout.js   hides top bar and dock on the dimmed OLED panel
 ```
 
 Each feature exposes `enable()`/`disable()` and is listed in `FEATURES` in
