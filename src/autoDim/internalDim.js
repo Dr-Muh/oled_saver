@@ -9,8 +9,6 @@ const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
 const BACKLIGHT_DEVICE = 'amdgpu_bl1';
 const DIM_DELAY_MS = 1500;
 
-let extension = null;
-
 function runBrightnessctl(args) {
     return new Promise((resolve, reject) => {
         let process;
@@ -75,7 +73,7 @@ function isWindowSwitcherVisible() {
         actor instanceof SwitcherPopup.SwitcherPopup && actor.visible);
 }
 
-class InternalDim {
+export class InternalDim {
     constructor() {
         this._signalIds = [];
         this._checkSource = null;
@@ -213,17 +211,5 @@ class InternalDim {
         this._originalValue = null;
         await runBrightnessctl(['-d', this._device, 'set', value]);
         this._dimmed = false;
-    }
-}
-
-export default class Extension {
-    enable() {
-        extension = new InternalDim();
-        extension.enable();
-    }
-
-    disable() {
-        extension?.disable();
-        extension = null;
     }
 }

@@ -6,6 +6,22 @@ the extension sets the kernel backlight value to zero with `brightnessctl`.
 It restores the exact previous raw value when a window returns, the dock is
 removed, or the extension is disabled.
 
+It also contains an optional add-on for multi-monitor setups, see
+[Panel autohide on all monitors](#panel-autohide-on-all-monitors).
+
+## Layout
+
+```
+extension.js                      entry point, starts and stops the features
+src/autoDim/internalDim.js        dims the built-in OLED panel when docked
+src/panelAutohide/panelAutohide.js   finds Multi Monitor Bar panels, decides
+src/panelAutohide/autohidePanel.js   slides one panel in and out
+src/panelAutohide/overlap.js         Hide Top Bar's window overlap rules
+```
+
+Each feature exposes `enable()`/`disable()` and is listed in `FEATURES` in
+`extension.js`. Remove it from that list to turn a feature off.
+
 ## Requirements
 
 - GNOME Shell 50 on Wayland
@@ -31,7 +47,7 @@ From this directory:
 sudo apt install brightnessctl
 chmod +x install.sh
 ./install.sh
-gnome-extensions enable internal-dim@you
+gnome-extensions enable oled_saver@Dr-Muh.github.com
 ```
 
 The installer adds your user to the `video` group when necessary. Reboot after
@@ -46,3 +62,37 @@ To inspect extension errors:
 ```bash
 journalctl -f -o cat /usr/bin/gnome-shell
 ```
+
+## Panel autohide on all monitors
+
+[Multi Monitor Bar](https://github.com/FrederykAbryan/multi-monitors-bar_fapv2)
+adds a top bar and app search to every monitor.
+[Hide Top Bar](https://gitlab.gnome.org/tuxor1337/hidetopbar) hides the top
+bar when a window takes its space, but only the bar on the primary monitor.
+On their own, the extra bars always stay and keep windows below them.
+
+With both extensions enabled, this extension gives the extra bars the same
+behaviour as the main one:
+
+- the bar hides when a window overlaps it, and comes back when the space is
+  free (Hide Top Bar's *intellihide*, including its *only the active window*
+  option)
+- windows can use the space under the bar
+- the bar shows in the overview, while one of its menus is open, and while
+  the pointer is on it
+- with Hide Top Bar's *mouse sensitive* option, touching the screen edge
+  shows it
+
+It reads Hide Top Bar's settings (intellihide, active window, show in
+overview, mouse sensitive, animation times), so configure everything in Hide
+Top Bar's preferences. Neither extension is modified. The feature switches
+itself on and off when either of them is enabled or disabled.
+
+```bash
+gnome-extensions enable multi-monitors-bar@frederykabryan
+gnome-extensions enable hidetopbar@mathieu.bidon.ca
+```
+
+The add-on relies on Multi Monitor Bar's internals (boxes named `panelBox` on
+`Main.uiGroup`) and on GNOME Shell's private chrome tracking. An update of
+either can break it; the dimming feature keeps working when it does.
