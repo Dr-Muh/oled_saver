@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900"
+     font-family="Inter, 'Ubuntu Sans', Cantarell, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2a2e"/>
+      <stop offset="1" stop-color="#1c1c1f"/>
+    </linearGradient>
+    <clipPath id="monitorScreen">
+      <rect x="754" y="154" width="752" height="392" rx="4"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+
+  <!-- Title -->
+  <text x="80" y="74" font-size="44" font-weight="700" fill="#ffffff">OLED Saver</text>
+  <text x="80" y="110" font-size="22" fill="#c0bfbc">Protects your laptop's OLED panel while you work on an external monitor</text>
+
+  <!-- Cable: the laptop is docked -->
+  <path d="M 620 520 C 680 520, 680 470, 740 470" fill="none" stroke="#5e5c64" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/>
+
+  <!-- Laptop -->
+  <rect x="80" y="250" width="540" height="338" rx="14" fill="#323236" stroke="#48484e" stroke-width="2"/>
+  <rect x="94" y="264" width="512" height="310" rx="4" fill="#000000"/>
+  <!-- Hidden top bar and dock (outlines only) -->
+  <rect x="94" y="264" width="512" height="24" fill="none" stroke="#5e5c64" stroke-width="2" stroke-dasharray="7 5"/>
+  <rect x="104" y="320" width="40" height="200" rx="10" fill="none" stroke="#5e5c64" stroke-width="2" stroke-dasharray="7 5"/>
+  <!-- Power symbol and label -->
+  <g transform="translate(350 418)" fill="none" stroke="#77767b" stroke-width="5" stroke-linecap="round">
+    <path d="M -15 -17 A 24 24 0 1 0 15 -17"/>
+    <path d="M 0 -30 L 0 -4"/>
+  </g>
+  <text x="350" y="482" font-size="22" fill="#77767b" text-anchor="middle">Backlight off</text>
+  <!-- Laptop base -->
+  <path d="M 44 588 L 656 588 L 690 614 Q 692 620 684 620 L 16 620 Q 8 620 10 614 Z" fill="#3d3d42"/>
+  <rect x="300" y="588" width="100" height="8" rx="4" fill="#2a2a2e"/>
+  <text x="350" y="660" font-size="18" fill="#9a9996" text-anchor="middle">Built-in OLED panel</text>
+
+  <!-- External monitor -->
+  <rect x="740" y="140" width="780" height="420" rx="14" fill="#323236" stroke="#48484e" stroke-width="2"/>
+  <g clip-path="url(#monitorScreen)">
+    <!-- Maximized window -->
+    <rect x="754" y="154" width="752" height="392" fill="#3a3a3f"/>
+    <rect x="754" y="154" width="752" height="46" fill="#2c2c30"/>
+    <text x="1130" y="184" font-size="17" font-weight="600" fill="#deddda" text-anchor="middle">Document</text>
+    <circle cx="1440" cy="177" r="9" fill="#48484e"/>
+    <circle cx="1466" cy="177" r="9" fill="#48484e"/>
+    <circle cx="1490" cy="177" r="9" fill="#48484e"/>
+    <rect x="800" y="240" width="380" height="16" rx="8" fill="#5e5c64"/>
+    <rect x="800" y="276" width="640" height="12" rx="6" fill="#4a4a50"/>
+    <rect x="800" y="302" width="600" height="12" rx="6" fill="#4a4a50"/>
+    <rect x="800" y="328" width="620" height="12" rx="6" fill="#4a4a50"/>
+    <rect x="800" y="354" width="420" height="12" rx="6" fill="#4a4a50"/>
+    <rect x="800" y="400" width="640" height="12" rx="6" fill="#4a4a50"/>
+    <rect x="800" y="426" width="580" height="12" rx="6" fill="#4a4a50"/>
+    <rect x="800" y="452" width="500" height="12" rx="6" fill="#4a4a50"/>
+    <!-- Top bar sliding out of view -->
+    <rect x="754" y="140" width="752" height="28" fill="#000000" opacity="0.85"/>
+  </g>
+  <!-- "Hides" hint -->
+  <g transform="translate(1130 214)">
+    <rect x="-92" y="-17" width="184" height="34" rx="17" fill="#1c1c1f" opacity="0.9" stroke="#e66100" stroke-width="2"/>
+    <path d="M -70 5 L -62 -4 L -54 5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="8" y="6" font-size="16" fill="#ffffff" text-anchor="middle">top bar hides</text>
+  </g>
+  <!-- Pointer -->
+  <path d="M 1250 380 L 1250 412 L 1258 404 L 1264 418 L 1270 415 L 1264 401 L 1275 401 Z" fill="#ffffff" stroke="#000000" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Stand -->
+  <rect x="1110" y="560" width="40" height="44" fill="#3d3d42"/>
+  <rect x="1040" y="604" width="180" height="16" rx="8" fill="#3d3d42"/>
+  <text x="1130" y="660" font-size="18" fill="#9a9996" text-anchor="middle">External monitor</text>
+
+  <!-- Markers -->
+  <g font-size="20" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <circle cx="350" cy="350" r="20" fill="#e66100"/>
+    <text x="350" y="357">1</text>
+    <circle cx="176" cy="318" r="20" fill="#e66100"/>
+    <text x="176" y="325">2</text>
+    <circle cx="1546" cy="154" r="20" fill="#e66100"/>
+    <text x="1546" y="161">3</text>
+  </g>
+
+  <!-- Cards -->
+  <g>
+    <rect x="80" y="690" width="460" height="176" rx="16" fill="#2e2e32" stroke="#3d3d42"/>
+    <circle cx="116" cy="728" r="18" fill="#e66100"/>
+    <text x="116" y="735" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+    <text x="146" y="737" font-size="25" font-weight="700" fill="#ffffff">Auto-dim</text>
+    <text font-size="18" fill="#deddda">
+      <tspan x="104" y="776">Turns the laptop panel's backlight off</tspan>
+      <tspan x="104" y="802">when an external display is connected</tspan>
+      <tspan x="104" y="828">and nothing is on the panel. A window,</tspan>
+      <tspan x="104" y="854">the pointer or the overview wakes it up.</tspan>
+    </text>
+  </g>
+  <g>
+    <rect x="570" y="690" width="460" height="176" rx="16" fill="#2e2e32" stroke="#3d3d42"/>
+    <circle cx="606" cy="728" r="18" fill="#e66100"/>
+    <text x="606" y="735" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+    <text x="636" y="737" font-size="25" font-weight="700" fill="#ffffff">Panel blackout</text>
+    <text font-size="18" fill="#deddda">
+      <tspan x="594" y="776">Hides the top bar and the dock on the</tspan>
+      <tspan x="594" y="802">panel while it is off, so no static</tspan>
+      <tspan x="594" y="828">elements keep lighting the same pixels.</tspan>
+      <tspan x="594" y="854">Works with Ubuntu Dock and Dash to Dock.</tspan>
+    </text>
+  </g>
+  <g>
+    <rect x="1060" y="690" width="460" height="176" rx="16" fill="#2e2e32" stroke="#3d3d42"/>
+    <circle cx="1096" cy="728" r="18" fill="#e66100"/>
+    <text x="1096" y="735" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+    <text x="1126" y="737" font-size="25" font-weight="700" fill="#ffffff">Panel autohide</text>
+    <text font-size="18" fill="#deddda">
+      <tspan x="1084" y="776">With Multi Monitor Bar and Hide Top Bar,</tspan>
+      <tspan x="1084" y="802">the top bars on the other monitors hide</tspan>
+      <tspan x="1084" y="828">when a window takes their space, just</tspan>
+      <tspan x="1084" y="854">like the main one.</tspan>
+    </text>
+  </g>
+</svg>
