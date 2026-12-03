@@ -56,7 +56,8 @@ function isSecondaryPanelBox(actor) {
 }
 
 export class PanelAutohide {
-    constructor() {
+    // Configured through Hide Top Bar's settings, not this extension's.
+    constructor(_settings) {
         this._running = false;
         this._settings = null;
         this._panels = new Map(); // panel box -> AutohidePanel

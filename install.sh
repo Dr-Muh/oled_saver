@@ -13,7 +13,10 @@ if [ -d "$extensions_root/$old_uuid" ]; then
 	echo "Removed the old $old_uuid install."
 fi
 mkdir -p "$extension_dir"
-install -m 0644 metadata.json extension.js "$extension_dir/"
+install -m 0644 metadata.json extension.js prefs.js "$extension_dir/"
+mkdir -p "$extension_dir/schemas"
+install -m 0644 schemas/*.gschema.xml "$extension_dir/schemas/"
+glib-compile-schemas "$extension_dir/schemas"
 # Feature modules; drop files of modules that were removed or renamed.
 rm -rf "$extension_dir/src"
 cp -r src "$extension_dir/src"

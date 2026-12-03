@@ -7,8 +7,6 @@ import * as SwitcherPopup from 'resource:///org/gnome/shell/ui/switcherPopup.js'
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
 const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
-const BACKLIGHT_DEVICE = 'amdgpu_bl1';
-const DIM_DELAY_MS = 1500;
 
 function runBrightnessctl(args) {
     return new Promise((resolve, reject) => {
@@ -76,9 +74,16 @@ function isWindowSwitcherVisible() {
 
 // Emits 'dimmed-changed' (dimmed: boolean) when it decides to turn the
 // built-in panel off or back on, before brightnessctl runs.
+// Shared by all instances: when the settings change, the feature is
+// restarted, and the new instance must not read the brightness before the
+// old one has restored it.
+let backlightQueue = Promise.resolve();
+
 export class InternalDim extends EventEmitter {
-    constructor() {
+    constructor(settings) {
         super();
+        this._settings = settings;
+        this._dimDelay = 0;
         this._signalIds = [];
         this._checkSource = null;
         this._dimSource = null;
@@ -88,12 +93,12 @@ export class InternalDim extends EventEmitter {
         this._originalValue = null;
         this._dimmed = false;
         this._wantDimmed = false;
-        this._operation = Promise.resolve();
     }
 
     enable() {
-        this._connector = 'eDP-1';
-        this._device = BACKLIGHT_DEVICE;
+        this._connector = this._settings.get_string('panel-connector');
+        this._device = this._settings.get_string('backlight-device');
+        this._dimDelay = this._settings.get_int('dim-delay');
         this._connect(global.display, 'window-created');
         this._connect(global.display, 'window-entered-monitor');
         this._connect(global.display, 'window-left-monitor');
@@ -192,7 +197,7 @@ export class InternalDim extends EventEmitter {
             // doesn't make it flicker.
             if (this._dimSource !== null)
                 return;
-            this._dimSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DIM_DELAY_MS, () => {
+            this._dimSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._dimDelay, () => {
                 this._dimSource = null;
                 this._setWantDimmed(true);
                 this._queue(() => this._dim());
@@ -211,9 +216,9 @@ export class InternalDim extends EventEmitter {
     }
 
     _queue(operation) {
-        this._operation = this._operation
+        backlightQueue = backlightQueue
             .then(operation)
-            .catch(error => logError(error, 'Internal Display Auto-Dim'));
+            .catch(error => logError(error, 'Internal Display Auto-Dim: auto-dim'));
     }
 
     async _dim() {

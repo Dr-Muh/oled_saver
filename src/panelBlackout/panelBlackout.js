@@ -12,17 +12,21 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 // For a top-level chrome actor, the monitor it is on and the inner actor to
-// fade, or null if it isn't a panel or dock.
-function blackoutTarget(actor) {
+// fade, or null if it isn't a panel or dock (or that kind is switched off).
+function blackoutTarget(actor, {topBar, dock}) {
     let layout = Main.layoutManager;
     switch (actor.name) {
     case 'panelBox':
+        if (!topBar)
+            return null;
         // Main.panel for the main box, Multi Monitor Bar's panel for its
         // boxes (which it names like the main one).
         if (actor === layout.panelBox)
             return {monitorIndex: layout.primaryIndex, target: Main.panel};
         return {monitorIndex: layout.findIndexForActor(actor), target: actor.get_first_child()};
     case 'dashtodockContainer':
+        if (!dock)
+            return null;
         // The dock animates its container and the dash inside it, but not
         // the box between them ('dashtodockBox').
         return {
@@ -34,10 +38,10 @@ function blackoutTarget(actor) {
     }
 }
 
-function targetsOnMonitor(monitorIndex) {
+function targetsOnMonitor(monitorIndex, kinds) {
     let targets = [];
     for (let actor of Main.uiGroup.get_children()) {
-        let found = blackoutTarget(actor);
+        let found = blackoutTarget(actor, kinds);
         if (found?.target && found.monitorIndex === monitorIndex)
             targets.push(found.target);
     }
@@ -45,7 +49,11 @@ function targetsOnMonitor(monitorIndex) {
 }
 
 export class PanelBlackout {
-    constructor() {
+    constructor(settings) {
+        this._kinds = {
+            topBar: settings.get_boolean('blackout-top-bar'),
+            dock: settings.get_boolean('blackout-dock'),
+        };
         this._connector = null;
         this._hidden = new Set(); // actors we made invisible
         this._syncSource = null;
@@ -97,7 +105,7 @@ export class PanelBlackout {
             let index = global.backend.get_monitor_manager()
                 .get_monitor_for_connector(this._connector);
             if (typeof index === 'number' && index >= 0)
-                wanted = new Set(targetsOnMonitor(index));
+                wanted = new Set(targetsOnMonitor(index, this._kinds));
         }
 
         for (let panel of this._hidden) {

@@ -18,6 +18,8 @@ It also contains an optional add-on for multi-monitor setups, see
 
 ```
 extension.js                      entry point, starts and stops the features
+prefs.js                          preferences window
+schemas/                          settings
 src/autoDim/internalDim.js        dims the built-in OLED panel when docked
 src/panelAutohide/panelAutohide.js   finds Multi Monitor Bar panels, decides
 src/panelAutohide/autohidePanel.js   slides one panel in and out
@@ -25,8 +27,22 @@ src/panelAutohide/overlap.js         Hide Top Bar's window overlap rules
 src/panelBlackout/panelBlackout.js   hides top bar and dock on the dimmed OLED panel
 ```
 
-Each feature exposes `enable()`/`disable()` and is listed in `FEATURES` in
-`extension.js`. Remove it from that list to turn a feature off.
+Each feature exposes `enable()`/`disable()`, gets the settings in its
+constructor and is listed in `FEATURES` in `extension.js`, with the key that
+switches it on and the keys that restart it when they change.
+
+## Settings
+
+Open them from the Extensions app, or with:
+
+```bash
+gnome-extensions prefs oled_saver@Dr-Muh.github.com
+```
+
+Each feature can be switched on and off there, and changes apply without
+logging out. Auto-dim's backlight device, panel connector and delay, and
+which panels the blackout hides, are configurable too. Panel autohide uses
+Hide Top Bar's settings.
 
 ## Requirements
 
@@ -40,10 +56,10 @@ Check the available devices with:
 brightnessctl -l
 ```
 
-The backlight device (`amdgpu_bl1`) and panel connector (`eDP-1`) are
-hard-coded. If yours differ, change `BACKLIGHT_DEVICE` and the connector in
-`enable()` in `extension.js`, and the `KERNEL==` match in
-`99-internal-dim-backlight.rules`.
+The backlight device (default `amdgpu_bl1`) and panel connector (default
+`eDP-1`) are set in the settings. If you pick another device, also change the
+`KERNEL==` match in `99-internal-dim-backlight.rules` and run the installer
+again.
 
 ## Install
 

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.oled-saver"
+          path="/org/gnome/shell/extensions/oled-saver/">
+
+    <!-- Features -->
+    <key name="auto-dim-enabled" type="b">
+      <default>true</default>
+      <summary>Turn off the built-in panel when docked and idle</summary>
+    </key>
+    <key name="panel-blackout-enabled" type="b">
+      <default>true</default>
+      <summary>Hide panels on the built-in panel while it is dimmed</summary>
+    </key>
+    <key name="panel-autohide-enabled" type="b">
+      <default>true</default>
+      <summary>Let Hide Top Bar hide Multi Monitor Bar's panels</summary>
+    </key>
+
+    <!-- Auto-dim -->
+    <key name="backlight-device" type="s">
+      <default>'amdgpu_bl1'</default>
+      <summary>Backlight device passed to brightnessctl</summary>
+    </key>
+    <key name="panel-connector" type="s">
+      <default>'eDP-1'</default>
+      <summary>Connector of the built-in panel</summary>
+    </key>
+    <key name="dim-delay" type="i">
+      <range min="0" max="60000"/>
+      <default>1500</default>
+      <summary>Milliseconds the panel must be idle before it is turned off</summary>
+    </key>
+
+    <!-- Panel blackout -->
+    <key name="blackout-top-bar" type="b">
+      <default>true</default>
+      <summary>Hide the top bar on the dimmed panel</summary>
+    </key>
+    <key name="blackout-dock" type="b">
+      <default>true</default>
+      <summary>Hide the dock on the dimmed panel</summary>
+    </key>
+  </schema>
+</schemalist>
