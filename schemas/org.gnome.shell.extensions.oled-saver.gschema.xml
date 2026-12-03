@@ -19,12 +19,14 @@
 
     <!-- Auto-dim -->
     <key name="backlight-device" type="s">
-      <default>'amdgpu_bl1'</default>
-      <summary>Backlight device passed to brightnessctl</summary>
+      <default>''</default>
+      <summary>Backlight device in /sys/class/backlight</summary>
+      <description>Empty: detect automatically.</description>
     </key>
     <key name="panel-connector" type="s">
-      <default>'eDP-1'</default>
+      <default>''</default>
       <summary>Connector of the built-in panel</summary>
+      <description>Empty: the panel Mutter reports as built in.</description>
     </key>
     <key name="dim-delay" type="i">
       <range min="0" max="60000"/>

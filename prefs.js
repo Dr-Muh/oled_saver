@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Preferences window, opened from the Extensions app or with
 // `gnome-extensions prefs oled_saver@Dr-Muh.github.com`.
 import Adw from 'gi://Adw';
@@ -31,15 +32,17 @@ function builtinConnectors() {
         .filter(Boolean);
 }
 
-// A drop-down of `choices` that edits the string setting `key`. The current
-// value is always offered, even when it isn't found on this machine.
+// A drop-down of `choices` that edits the string setting `key`. The first
+// entry, "Automatic", stores an empty string. The current value is always
+// offered, even when it isn't found on this machine.
 function stringChoiceRow(settings, key, title, subtitle, choices) {
     let current = settings.get_string(key);
-    let values = [...new Set([current, ...choices])].filter(Boolean);
+    let values = ['', ...new Set([current, ...choices].filter(Boolean))];
+    let labels = values.map(value => value || 'Automatic');
     let row = new Adw.ComboRow({
         title,
         subtitle,
-        model: Gtk.StringList.new(values),
+        model: Gtk.StringList.new(labels),
         selected: Math.max(0, values.indexOf(current)),
     });
     row.connect('notify::selected', () => {
@@ -90,7 +93,7 @@ export default class OledSaverPreferences extends ExtensionPreferences {
             title: 'Auto-dim',
         }));
         dim.add(stringChoiceRow(settings, 'backlight-device', 'Backlight device',
-            'Passed to brightnessctl; the udev rule in this project must allow writing it',
+            'Name in /sys/class/backlight',
             backlightDevices()));
         dim.add(stringChoiceRow(settings, 'panel-connector', 'Built-in panel',
             'Display connector of the panel to dim', builtinConnectors()));

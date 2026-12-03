@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Hide Top Bar only hides the panel on the primary monitor. Multi Monitor Bar
 // adds a panel (with app search in the overview) to every other monitor, and
 // those panels always stay and keep windows away from their space.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
@@ -6,28 +7,28 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SwitcherPopup from 'resource:///org/gnome/shell/ui/switcherPopup.js';
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
-const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
+// The backlight is set through systemd-logind, which lets the user of the
+// active session change it without root, udev rules or helper tools, and
+// read back from sysfs, which anyone may read.
+const BACKLIGHT_SYSFS = '/sys/class/backlight';
 
-function runBrightnessctl(args) {
+// Settings are user input; keep the name from escaping the sysfs directory.
+function checkDeviceName(device) {
+    if (!/^[A-Za-z0-9_.:-]+$/.test(device) || device.startsWith('.'))
+        throw new Error(`Invalid backlight device name: '${device}'`);
+}
+
+function readBacklight(device, attribute = 'brightness') {
+    checkDeviceName(device);
+    let file = Gio.File.new_for_path(`${BACKLIGHT_SYSFS}/${device}/${attribute}`);
     return new Promise((resolve, reject) => {
-        let process;
-        try {
-            process = Gio.Subprocess.new(
-                [BRIGHTNESSCTL, ...args],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
-            );
-        } catch (error) {
-            reject(error);
-            return;
-        }
-
-        process.communicate_utf8_async(null, null, (subprocess, result) => {
+        file.load_contents_async(null, (_file, result) => {
             try {
-                let [, stdout, stderr] = subprocess.communicate_utf8_finish(result);
-                if (!subprocess.get_successful())
-                    reject(new Error(stderr.trim() || 'brightnessctl failed'));
-                else
-                    resolve(stdout.trim());
+                let [, contents] = file.load_contents_finish(result);
+                let value = Number.parseInt(new TextDecoder().decode(contents).trim(), 10);
+                if (Number.isNaN(value))
+                    throw new Error(`Unreadable ${attribute} for ${device}`);
+                resolve(value);
             } catch (error) {
                 reject(error);
             }
@@ -35,7 +36,69 @@ function runBrightnessctl(args) {
     });
 }
 
+function writeBacklight(device, value) {
+    checkDeviceName(device);
+    return new Promise((resolve, reject) => {
+        // "auto" is the caller's session or, as for GNOME Shell (which runs
+        // as a user service), the user's graphical session.
+        Gio.DBus.system.call(
+            'org.freedesktop.login1',
+            '/org/freedesktop/login1/session/auto',
+            'org.freedesktop.login1.Session',
+            'SetBrightness',
+            new GLib.Variant('(ssu)', ['backlight', device, value]),
+            null, Gio.DBusCallFlags.NONE, -1, null,
+            (connection, result) => {
+                try {
+                    connection.call_finish(result);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
+// The backlight GNOME Settings Daemon would pick: firmware interfaces are
+// the most reliable, raw driver interfaces the last resort.
+const BACKLIGHT_TYPE_ORDER = ['firmware', 'platform', 'raw'];
+
+function detectBacklightDevice() {
+    let devices = [];
+    try {
+        let enumerator = Gio.File.new_for_path(BACKLIGHT_SYSFS).enumerate_children(
+            'standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info;
+        while ((info = enumerator.next_file(null)) !== null) {
+            let name = info.get_name();
+            let type = '';
+            try {
+                let [, contents] = Gio.File.new_for_path(`${BACKLIGHT_SYSFS}/${name}/type`)
+                    .load_contents(null);
+                type = new TextDecoder().decode(contents).trim();
+            } catch {
+                // No type: rank it last.
+            }
+            let rank = BACKLIGHT_TYPE_ORDER.indexOf(type);
+            devices.push({name, rank: rank < 0 ? BACKLIGHT_TYPE_ORDER.length : rank});
+        }
+    } catch (error) {
+        logError(error, 'OLED Saver: no backlight found');
+    }
+    devices.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+    return devices[0]?.name ?? null;
+}
+
+// The connector Mutter marks as the built-in panel, e.g. 'eDP-1'.
+function detectBuiltinConnector() {
+    let monitorManager = global.backend.get_monitor_manager();
+    return monitorManager.get_monitors().find(monitor => monitor.is_builtin())
+        ?.get_connector() ?? null;
+}
+
 function getBuiltinMonitorIndex(connector) {
+    if (connector === null)
+        return -1;
     let monitorManager = global.backend.get_monitor_manager();
     let index = monitorManager.get_monitor_for_connector(connector);
     return typeof index === 'number' ? index : -1;
@@ -73,7 +136,7 @@ function isWindowSwitcherVisible() {
 }
 
 // Emits 'dimmed-changed' (dimmed: boolean) when it decides to turn the
-// built-in panel off or back on, before brightnessctl runs.
+// built-in panel off or back on, before the backlight changes.
 // Shared by all instances: when the settings change, the feature is
 // restarted, and the new instance must not read the brightness before the
 // old one has restored it.
@@ -88,7 +151,7 @@ export class InternalDim extends EventEmitter {
         this._checkSource = null;
         this._dimSource = null;
         this._lastPointerMonitor = null;
-        this._connector = null;
+        this._connectorSetting = null;
         this._device = null;
         this._originalValue = null;
         this._dimmed = false;
@@ -96,8 +159,9 @@ export class InternalDim extends EventEmitter {
     }
 
     enable() {
-        this._connector = this._settings.get_string('panel-connector');
-        this._device = this._settings.get_string('backlight-device');
+        // Empty settings mean "detect automatically".
+        this._connectorSetting = this._settings.get_string('panel-connector');
+        this._device = this._settings.get_string('backlight-device') || detectBacklightDevice();
         this._dimDelay = this._settings.get_int('dim-delay');
         this._connect(global.display, 'window-created');
         this._connect(global.display, 'window-entered-monitor');
@@ -144,9 +208,10 @@ export class InternalDim extends EventEmitter {
         this._queue(() => this._restore());
     }
 
-    // Connector of the built-in panel, e.g. 'eDP-1'.
+    // Connector of the built-in panel, e.g. 'eDP-1', or null when there is
+    // none (e.g. the lid is closed and the panel is off).
     get connector() {
-        return this._connector;
+        return this._connectorSetting || detectBuiltinConnector();
     }
 
     get isDimmed() {
@@ -179,11 +244,11 @@ export class InternalDim extends EventEmitter {
     }
 
     _check() {
-        if (this._connector === null)
+        if (this._connectorSetting === null || this._device === null)
             return;
         // A missing panel (e.g. lid closed) is never dimmed, so the
         // backlight is restored before it comes back.
-        let monitorIndex = getBuiltinMonitorIndex(this._connector);
+        let monitorIndex = getBuiltinMonitorIndex(this.connector);
         let shouldDim = monitorIndex >= 0 && this._isDocked() &&
             !hasVisibleWindowOnMonitor(monitorIndex) &&
             !isPointerOnMonitor(monitorIndex) &&
@@ -218,14 +283,19 @@ export class InternalDim extends EventEmitter {
     _queue(operation) {
         backlightQueue = backlightQueue
             .then(operation)
-            .catch(error => logError(error, 'Internal Display Auto-Dim: auto-dim'));
+            .catch(error => logError(error, 'OLED Saver: auto-dim'));
     }
 
     async _dim() {
         if (this._dimmed || !this._wantDimmed || !this._isDocked())
             return;
-        this._originalValue = await runBrightnessctl(['-d', this._device, 'get']);
-        await runBrightnessctl(['-d', this._device, 'set', '0']);
+        let value = await readBacklight(this._device);
+        // Already off: GNOME Shell restarted while the panel was dimmed.
+        // Restoring 0 would leave it dark for good.
+        if (value === 0)
+            value = await readBacklight(this._device, 'max_brightness');
+        this._originalValue = value;
+        await writeBacklight(this._device, 0);
         this._dimmed = true;
     }
 
@@ -234,7 +304,7 @@ export class InternalDim extends EventEmitter {
             return;
         let value = this._originalValue;
         this._originalValue = null;
-        await runBrightnessctl(['-d', this._device, 'set', value]);
+        await writeBacklight(this._device, value);
         this._dimmed = false;
     }
 }

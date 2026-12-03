@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Entry point. Each feature lives in its own module under src/ and exposes
 // enable()/disable(); this file only starts and stops them, following the
 // settings (see prefs.js and schemas/).
@@ -30,7 +31,7 @@ const FEATURES = [
     },
 ];
 
-const LOG_PREFIX = 'Internal Display Auto-Dim';
+const LOG_PREFIX = 'OLED Saver';
 
 export default class OledSaverExtension extends Extension {
     enable() {

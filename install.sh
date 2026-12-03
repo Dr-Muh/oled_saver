@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
+# Installs the extension for the current user from this checkout, the same
+# way extensions.gnome.org would. No root needed.
 set -euo pipefail
+cd "$(dirname "$0")"
 
+uuid="oled_saver@Dr-Muh.github.com"
 extensions_root="$HOME/.local/share/gnome-shell/extensions"
-extension_dir="$extensions_root/oled_saver@Dr-Muh.github.com"
 
 # This extension used to be installed as internal-dim@you. Remove that copy so
 # both don't run at the same time.
@@ -12,23 +15,11 @@ if [ -d "$extensions_root/$old_uuid" ]; then
 	rm -rf "${extensions_root:?}/$old_uuid"
 	echo "Removed the old $old_uuid install."
 fi
-mkdir -p "$extension_dir"
-install -m 0644 metadata.json extension.js prefs.js "$extension_dir/"
-mkdir -p "$extension_dir/schemas"
-install -m 0644 schemas/*.gschema.xml "$extension_dir/schemas/"
-glib-compile-schemas "$extension_dir/schemas"
-# Feature modules; drop files of modules that were removed or renamed.
-rm -rf "$extension_dir/src"
-cp -r src "$extension_dir/src"
-sudo install -m 0644 99-internal-dim-backlight.rules \
-	/etc/udev/rules.d/99-internal-dim-backlight.rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger --subsystem-match=backlight
 
-if ! id -nG "$USER" | tr ' ' '\n' | grep -qx video; then
-	sudo usermod -aG video "$USER"
-	echo "Added $USER to the video group. Reboot before enabling the extension."
-fi
+zip="$(./pack.sh | tail -n 1)"
+gnome-extensions install --force "$zip"
+# GNOME Shell reads only the compiled schema.
+glib-compile-schemas "$extensions_root/$uuid/schemas"
 
-echo "Installed to $extension_dir"
-echo "Enable with: gnome-extensions enable oled_saver@Dr-Muh.github.com"
+echo "Installed $uuid. Log out and back in to load the new version, then:"
+echo "  gnome-extensions enable $uuid"

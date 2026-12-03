@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Shows and hides one secondary panel box created by Multi Monitor Bar.
 //
 // Multi Monitor Bar keeps its box at a fixed position and size (it re-applies

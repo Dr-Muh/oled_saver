@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Makes the panels and the dock on one monitor invisible, e.g. while the
 // OLED panel is dimmed, so they don't keep lighting the same pixels on a dark
 // screen.

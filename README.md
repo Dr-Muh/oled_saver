@@ -1,15 +1,16 @@
-# Internal Display Auto-Dim
+# OLED Saver
 
 A GNOME Shell 50 extension for laptops with an OLED panel. When an external
-display is connected and no non-minimized window is on the built-in display,
-the extension sets the kernel backlight value to zero with `brightnessctl`.
-It restores the exact previous raw value when a window returns, the dock is
-removed, or the extension is disabled.
+display is connected and no non-minimized window, the pointer or the overview
+is on the built-in panel, it turns the panel's backlight off. It restores the
+exact previous value when a window or the pointer returns, the external
+display is removed, or the extension is disabled.
 
-While the built-in panel is dimmed, its top bar and dock (Ubuntu Dock or Dash
-to Dock) are made invisible too, so they don't keep lighting the same pixels. This works whether the built-in panel
-is the primary monitor (the main top bar) or not (a Multi Monitor Bar panel),
-and doesn't need either of the extensions below.
+While the built-in panel is off, its top bar and dock (Ubuntu Dock or Dash to
+Dock) are made invisible too, so they don't keep lighting the same pixels.
+This works whether the built-in panel is the primary monitor (the main top
+bar) or not (a Multi Monitor Bar panel), and doesn't need either of the
+extensions below.
 
 It also contains an optional add-on for multi-monitor setups, see
 [Panel autohide on all monitors](#panel-autohide-on-all-monitors).
@@ -47,43 +48,48 @@ Hide Top Bar's settings.
 ## Requirements
 
 - GNOME Shell 50 on Wayland
-- `brightnessctl`
-- Membership in the `video` group so `brightnessctl` can control the backlight
+- systemd-logind (the backlight is set through it, so no root, udev rule or
+  `video` group is needed)
 
-Check the available devices with:
-
-```bash
-brightnessctl -l
-```
-
-The backlight device (default `amdgpu_bl1`) and panel connector (default
-`eDP-1`) are set in the settings. If you pick another device, also change the
-`KERNEL==` match in `99-internal-dim-backlight.rules` and run the installer
-again.
+The backlight device and the built-in panel are detected automatically; both
+can be chosen by hand in the settings.
 
 ## Install
 
-From this directory:
+From [extensions.gnome.org](https://extensions.gnome.org) once published, or
+from this checkout:
 
 ```bash
-sudo apt install brightnessctl
-chmod +x install.sh
 ./install.sh
+```
+
+It builds the same zip that is uploaded to extensions.gnome.org (see
+`pack.sh`) and installs it for your user. On Wayland, log out and back in to
+load a new version, then enable it from **Extensions** or with:
+
+```bash
 gnome-extensions enable oled_saver@Dr-Muh.github.com
 ```
 
-The installer adds your user to the `video` group when necessary. Reboot after
-that change so GNOME Shell receives the new group membership.
-
-Restart GNOME Shell only if the extension does not appear immediately. On
-Wayland, log out and back in, then enable it from **Extensions** or with the
-command above.
+Versions before the switch to logind installed a udev rule and added you to
+the `video` group. Neither is needed any more; remove the rule with
+`sudo rm /etc/udev/rules.d/99-internal-dim-backlight.rules` if you like.
 
 To inspect extension errors:
 
 ```bash
 journalctl -f -o cat /usr/bin/gnome-shell
 ```
+
+## Publish
+
+```bash
+./pack.sh
+```
+
+builds `dist/oled_saver@Dr-Muh.github.com.shell-extension.zip`. Upload it at
+<https://extensions.gnome.org/upload/>. Raise `version-name` in
+`metadata.json` for each release; extensions.gnome.org sets `version` itself.
 
 ## Panel autohide on all monitors
 
@@ -129,3 +135,8 @@ gnome-extensions enable hidetopbar@mathieu.bidon.ca
 The add-on relies on Multi Monitor Bar's internals (boxes named `panelBox` on
 `Main.uiGroup`) and on GNOME Shell's private chrome tracking. An update of
 either can break it; the dimming feature keeps working when it does.
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). The window overlap rules in
+`src/panelAutohide/overlap.js` follow Hide Top Bar (GPL-3.0-or-later).

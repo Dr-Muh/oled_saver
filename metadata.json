@@ -1,9 +1,12 @@
 {
   "uuid": "oled_saver@Dr-Muh.github.com",
-  "name": "Internal Display Auto-Dim",
-  "description": "Turns off the built-in OLED panel when an external display is connected and no window is open on the panel. Also lets Hide Top Bar hide the panels Multi Monitor Bar adds to the other monitors.",
+  "name": "OLED Saver",
+  "description": "Saves the built-in OLED panel while you work on external monitors.\n\n- Auto-dim: turns the built-in panel's backlight off when an external display is connected and no window, pointer or overview is on the panel.\n- Panel blackout: hides the top bar and dock on the panel while it is off.\n- Panel autohide: with Multi Monitor Bar and Hide Top Bar enabled, the extra top bars on the other monitors hide like the main one when a window takes their space.\n\nEach feature can be switched off in the preferences.",
   "url": "https://github.com/Dr-Muh/oled_saver",
   "settings-schema": "org.gnome.shell.extensions.oled-saver",
+  "shell-version": [
+    "50"
+  ],
   "version": 1,
-  "shell-version": ["50"]
+  "version-name": "1.0"
 }

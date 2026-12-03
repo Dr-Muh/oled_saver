@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The overlap rules follow Hide Top Bar's intellihide.js
+// (https://gitlab.gnome.org/tuxor1337/hidetopbar, GPL-3.0-or-later), which
+// in turn is based on Dash to Dock.
+//
 // Window overlap test for one panel, following Hide Top Bar's "intellihide"
 // rules, but for any monitor instead of only the primary one.
 import Meta from 'gi://Meta';
