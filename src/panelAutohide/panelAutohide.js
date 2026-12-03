@@ -45,7 +45,7 @@ function loadHideTopBarSettings() {
         let schema = source.lookup(HIDE_TOP_BAR_SCHEMA, false);
         return schema ? new Gio.Settings({settings_schema: schema}) : null;
     } catch (error) {
-        logError(error, 'Panel autohide: using default Hide Top Bar settings');
+        logError(error, 'OLED Saver: panel autohide uses default Hide Top Bar settings');
         return null;
     }
 }

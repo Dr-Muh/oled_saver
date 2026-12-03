@@ -144,15 +144,20 @@ function isWindowSwitcherVisible() {
 
 // Emits 'dimmed-changed' (dimmed: boolean) when it decides to turn the
 // built-in panel off or back on, before the backlight changes.
-// Shared by all instances: when the settings change, the feature is
-// restarted, and the new instance must not read the brightness before the
-// old one has restored it.
-let backlightQueue = Promise.resolve();
-
 export class InternalDim extends EventEmitter {
-    constructor(settings) {
+    /**
+     * @param {Gio.Settings} settings
+     * @param {object} shared state that outlives a restart of the feature
+     *   (see extension.js): when the settings change, the feature restarts,
+     *   and the new instance must not read the brightness before the old one
+     *   has restored it, so all instances queue on the same promise.
+     */
+    constructor(settings, shared) {
         super();
         this._settings = settings;
+        this._shared = shared;
+        this._shared.backlightQueue ??= Promise.resolve();
+        this._sessionEndWait = null;
         this._dimDelay = 0;
         this._signalIds = [];
         this._checkSource = null;
@@ -223,6 +228,7 @@ export class InternalDim extends EventEmitter {
         if (this._sessionEndSource !== null)
             GLib.Source.remove(this._sessionEndSource);
         this._sessionEndSource = null;
+        this._stopWaitingForSessionEnd();
         this._unhookSessionEnd();
 
         for (let [object, id] of this._signalIds)
@@ -342,19 +348,29 @@ export class InternalDim extends EventEmitter {
 
         this._setWantDimmed(false);
         this._queue(() => this._restore());
-        let restored = backlightQueue;
-        let timeoutId = 0;
+        let restored = this._shared.backlightQueue;
+        // Never hold up the logout for long if logind doesn't answer.
+        this._stopWaitingForSessionEnd();
         let timeout = new Promise(resolve => {
-            timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SESSION_END_TIMEOUT_MS, () => {
-                timeoutId = 0;
+            let id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SESSION_END_TIMEOUT_MS, () => {
+                this._sessionEndWait = null;
                 resolve();
                 return GLib.SOURCE_REMOVE;
             });
+            this._sessionEndWait = {id, resolve};
         });
-        // Never hold up the logout for long if logind doesn't answer.
         await Promise.race([restored, timeout]);
-        if (timeoutId !== 0)
-            GLib.Source.remove(timeoutId);
+        this._stopWaitingForSessionEnd();
+    }
+
+    // Removes the timeout and lets a waiting logout go ahead.
+    _stopWaitingForSessionEnd() {
+        if (this._sessionEndWait === null)
+            return;
+        let {id, resolve} = this._sessionEndWait;
+        this._sessionEndWait = null;
+        GLib.Source.remove(id);
+        resolve();
     }
 
     _cancelPendingDim() {
@@ -364,7 +380,7 @@ export class InternalDim extends EventEmitter {
     }
 
     _queue(operation) {
-        backlightQueue = backlightQueue
+        this._shared.backlightQueue = this._shared.backlightQueue
             .then(operation)
             .catch(error => logError(error, 'OLED Saver: auto-dim'));
     }

@@ -37,6 +37,8 @@ export default class OledSaverExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._running = new Map(); // feature spec -> running instance
+        // State a feature keeps across its own restarts.
+        this._shared = new Map(); // feature spec -> object
 
         for (let spec of FEATURES) {
             let restart = () => {
@@ -56,6 +58,7 @@ export default class OledSaverExtension extends Extension {
         for (let spec of [...FEATURES].reverse())
             this._stopFeature(spec);
         this._running = null;
+        this._shared = null;
         this._settings = null;
     }
 
@@ -68,7 +71,9 @@ export default class OledSaverExtension extends Extension {
     }
 
     _startFeature(spec) {
-        let feature = new spec.Feature(this._settings);
+        if (!this._shared.has(spec))
+            this._shared.set(spec, {});
+        let feature = new spec.Feature(this._settings, this._shared.get(spec));
         try {
             feature.enable();
         } catch (error) {

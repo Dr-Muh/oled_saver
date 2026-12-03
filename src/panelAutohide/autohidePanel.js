@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The show/hide behaviour and the unredirect handling follow Hide Top Bar's
+// panelVisibilityManager.js (https://gitlab.gnome.org/tuxor1337/hidetopbar,
+// GPL-3.0-or-later).
+//
 // Shows and hides one secondary panel box created by Multi Monitor Bar.
 //
 // Multi Monitor Bar keeps its box at a fixed position and size (it re-applies
@@ -182,7 +186,10 @@ export class AutohidePanel {
         Main.layoutManager._queueUpdateRegions();
     }
 
-    // Mutter counts these calls, so keep them paired.
+    // As in Hide Top Bar: while the panel is shown over a window covering
+    // the monitor, that window must not be unredirected or put on a direct
+    // scanout plane, or the panel isn't painted. Mutter counts these calls,
+    // so keep them paired.
     _setUnredirectDisabled(disabled) {
         if (disabled === this._unredirectDisabled)
             return;
