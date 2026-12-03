@@ -34,6 +34,17 @@
       <summary>Milliseconds the panel must be idle before it is turned off</summary>
     </key>
 
+    <key name="saved-brightness" type="i">
+      <range min="-1" max="2147483647"/>
+      <default>-1</default>
+      <summary>Brightness to restore (internal)</summary>
+      <description>
+        The panel's brightness from before auto-dim turned it off, kept until
+        it is restored, so it survives a reboot, logout or crash while the
+        panel is off. -1 when nothing is to be restored.
+      </description>
+    </key>
+
     <!-- Panel blackout -->
     <key name="blackout-top-bar" type="b">
       <default>true</default>

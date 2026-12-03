@@ -5,6 +5,7 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SwitcherPopup from 'resource:///org/gnome/shell/ui/switcherPopup.js';
+import {EndSessionDialog} from 'resource:///org/gnome/shell/ui/endSessionDialog.js';
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
 // The backlight is set through systemd-logind, which lets the user of the
@@ -96,6 +97,12 @@ function detectBuiltinConnector() {
         ?.get_connector() ?? null;
 }
 
+// How long logging out or shutting down may wait for the backlight.
+const SESSION_END_TIMEOUT_MS = 2000;
+// If the session goes on after all (an app blocked the logout and it was
+// cancelled), dimming resumes after this.
+const SESSION_END_GRACE_S = 60;
+
 function getBuiltinMonitorIndex(connector) {
     if (connector === null)
         return -1;
@@ -150,6 +157,9 @@ export class InternalDim extends EventEmitter {
         this._signalIds = [];
         this._checkSource = null;
         this._dimSource = null;
+        this._sessionEndSource = null;
+        this._sessionEnding = false;
+        this._originalConfirm = null;
         this._lastPointerMonitor = null;
         this._connectorSetting = null;
         this._device = null;
@@ -163,6 +173,19 @@ export class InternalDim extends EventEmitter {
         this._connectorSetting = this._settings.get_string('panel-connector');
         this._device = this._settings.get_string('backlight-device') || detectBacklightDevice();
         this._dimDelay = this._settings.get_int('dim-delay');
+
+        // GNOME Shell exits on reboot and logout without disabling
+        // extensions, so the panel can still be off from the last session.
+        // systemd then saved 0 and raised it to a dim minimum at boot: put
+        // back the brightness saved before turning the panel off instead.
+        let saved = this._settings.get_int('saved-brightness');
+        if (saved >= 0 && this._device !== null) {
+            this._originalValue = saved;
+            this._dimmed = true;
+            this._queue(() => this._restore());
+        }
+
+        this._hookSessionEnd();
         this._connect(global.display, 'window-created');
         this._connect(global.display, 'window-entered-monitor');
         this._connect(global.display, 'window-left-monitor');
@@ -197,6 +220,10 @@ export class InternalDim extends EventEmitter {
             GLib.Source.remove(this._checkSource);
         this._checkSource = null;
         this._cancelPendingDim();
+        if (this._sessionEndSource !== null)
+            GLib.Source.remove(this._sessionEndSource);
+        this._sessionEndSource = null;
+        this._unhookSessionEnd();
 
         for (let [object, id] of this._signalIds)
             object.disconnect(id);
@@ -249,7 +276,7 @@ export class InternalDim extends EventEmitter {
         // A missing panel (e.g. lid closed) is never dimmed, so the
         // backlight is restored before it comes back.
         let monitorIndex = getBuiltinMonitorIndex(this.connector);
-        let shouldDim = monitorIndex >= 0 && this._isDocked() &&
+        let shouldDim = !this._sessionEnding && monitorIndex >= 0 && this._isDocked() &&
             !hasVisibleWindowOnMonitor(monitorIndex) &&
             !isPointerOnMonitor(monitorIndex) &&
             !isOverviewVisible() && !isWindowSwitcherVisible();
@@ -274,6 +301,62 @@ export class InternalDim extends EventEmitter {
         }
     }
 
+    // GNOME Shell exits on logout, reboot and shutdown without disabling
+    // extensions, which would leave the panel off on the login screen (and
+    // systemd would save 0 as its brightness on shutdown). The end-session
+    // dialog runs _confirm() for its buttons and when its countdown ends,
+    // before telling the session manager: restore the backlight first.
+    _hookSessionEnd() {
+        let feature = this;
+        let originalConfirm = EndSessionDialog.prototype._confirm;
+        this._originalConfirm = originalConfirm;
+        EndSessionDialog.prototype._confirm = async function (...args) {
+            try {
+                await feature._prepareForSessionEnd();
+            } catch (error) {
+                logError(error, 'OLED Saver: restoring backlight before session end');
+            }
+            return originalConfirm.apply(this, args);
+        };
+    }
+
+    _unhookSessionEnd() {
+        if (this._originalConfirm === null)
+            return;
+        EndSessionDialog.prototype._confirm = this._originalConfirm;
+        this._originalConfirm = null;
+    }
+
+    async _prepareForSessionEnd() {
+        this._sessionEnding = true;
+        this._cancelPendingDim();
+        if (this._sessionEndSource !== null)
+            GLib.Source.remove(this._sessionEndSource);
+        this._sessionEndSource = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT,
+            SESSION_END_GRACE_S, () => {
+                this._sessionEndSource = null;
+                this._sessionEnding = false;
+                this._requestCheck();
+                return GLib.SOURCE_REMOVE;
+            });
+
+        this._setWantDimmed(false);
+        this._queue(() => this._restore());
+        let restored = backlightQueue;
+        let timeoutId = 0;
+        let timeout = new Promise(resolve => {
+            timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SESSION_END_TIMEOUT_MS, () => {
+                timeoutId = 0;
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        // Never hold up the logout for long if logind doesn't answer.
+        await Promise.race([restored, timeout]);
+        if (timeoutId !== 0)
+            GLib.Source.remove(timeoutId);
+    }
+
     _cancelPendingDim() {
         if (this._dimSource !== null)
             GLib.Source.remove(this._dimSource);
@@ -290,11 +373,14 @@ export class InternalDim extends EventEmitter {
         if (this._dimmed || !this._wantDimmed || !this._isDocked())
             return;
         let value = await readBacklight(this._device);
-        // Already off: GNOME Shell restarted while the panel was dimmed.
-        // Restoring 0 would leave it dark for good.
+        // Already off with nothing saved (e.g. set to 0 by hand): restoring 0
+        // would leave the panel dark for good.
         if (value === 0)
             value = await readBacklight(this._device, 'max_brightness');
         this._originalValue = value;
+        // Saved first: if the session ends before _restore(), the next
+        // enable() restores it.
+        this._settings.set_int('saved-brightness', value);
         await writeBacklight(this._device, 0);
         this._dimmed = true;
     }
@@ -306,5 +392,6 @@ export class InternalDim extends EventEmitter {
         this._originalValue = null;
         await writeBacklight(this._device, value);
         this._dimmed = false;
+        this._settings.set_int('saved-brightness', -1);
     }
 }
