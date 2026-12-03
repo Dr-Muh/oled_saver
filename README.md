@@ -110,6 +110,17 @@ overview, mouse sensitive, animation times), so configure everything in Hide
 Top Bar's preferences. Neither extension is modified. The feature switches
 itself on and off when either of them is enabled or disabled.
 
+The extra bars appear as soon as the pointer touches the screen edge. Hide
+Top Bar's own bar (on the primary monitor) only appears after the pointer has
+pushed past the edge (*Pressure threshold*, 100 px by default). To make all
+bars react the same way, set the threshold to 0 in Hide Top Bar's preferences,
+or run:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/hidetopbar@mathieu.bidon.ca/schemas \
+    set org.gnome.shell.extensions.hidetopbar pressure-threshold 0
+```
+
 ```bash
 gnome-extensions enable multi-monitors-bar@frederykabryan
 gnome-extensions enable hidetopbar@mathieu.bidon.ca
