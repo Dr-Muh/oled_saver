@@ -4,6 +4,7 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SwitcherPopup from 'resource:///org/gnome/shell/ui/switcherPopup.js';
+import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
 const BRIGHTNESSCTL = '/usr/bin/brightnessctl';
 const BACKLIGHT_DEVICE = 'amdgpu_bl1';
@@ -73,8 +74,11 @@ function isWindowSwitcherVisible() {
         actor instanceof SwitcherPopup.SwitcherPopup && actor.visible);
 }
 
-export class InternalDim {
+// Emits 'dimmed-changed' (dimmed: boolean) when it decides to turn the
+// built-in panel off or back on, before brightnessctl runs.
+export class InternalDim extends EventEmitter {
     constructor() {
+        super();
         this._signalIds = [];
         this._checkSource = null;
         this._dimSource = null;
@@ -131,8 +135,24 @@ export class InternalDim {
 
         // Always queue: a _dim() may still be in flight, and _restore()
         // is a no-op when nothing was dimmed.
-        this._wantDimmed = false;
+        this._setWantDimmed(false);
         this._queue(() => this._restore());
+    }
+
+    // Connector of the built-in panel, e.g. 'eDP-1'.
+    get connector() {
+        return this._connector;
+    }
+
+    get isDimmed() {
+        return this._wantDimmed;
+    }
+
+    _setWantDimmed(dimmed) {
+        if (dimmed === this._wantDimmed)
+            return;
+        this._wantDimmed = dimmed;
+        this.emit('dimmed-changed', dimmed);
     }
 
     _connect(object, signal, callback = () => this._requestCheck()) {
@@ -174,12 +194,12 @@ export class InternalDim {
                 return;
             this._dimSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DIM_DELAY_MS, () => {
                 this._dimSource = null;
-                this._wantDimmed = true;
+                this._setWantDimmed(true);
                 this._queue(() => this._dim());
                 return GLib.SOURCE_REMOVE;
             });
         } else {
-            this._wantDimmed = false;
+            this._setWantDimmed(false);
             this._queue(() => this._restore());
         }
     }
